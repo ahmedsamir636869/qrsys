@@ -297,45 +297,54 @@ export function PublicPassView({ initialPass, rawSig }: PublicPassViewProps) {
   return (
     <div className="min-h-screen bg-[#faf7f2] text-[#1f1a15]">
       {/* Top Bar */}
-      <header className="sticky top-0 z-20 border-b border-[#e7dfd3] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1f1a15] text-[#e8c67a] shadow-xs">
-              <QrCode className="h-5 w-5" aria-hidden="true" />
+      <header className="sticky top-0 z-20 border-b border-[#e7dfd3] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+          <Link
+            href="/"
+            className="flex min-w-0 cursor-pointer items-center gap-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:gap-2.5"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1f1a15] text-[#e8c67a] shadow-xs sm:h-10 sm:w-10">
+              <QrCode className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </span>
-            <div>
-              <p className="text-sm font-black text-[#1f1a15] sm:text-base">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black text-[#1f1a15] sm:text-base">
                 دعوتي QR
               </p>
-              <p className="text-xs text-[#6b5e50]">
+              <p className="hidden text-xs text-[#6b5e50] sm:block">
                 بطاقة دعوة رقمية موثّقة
               </p>
             </div>
-          </div>
+          </Link>
 
           <nav
             aria-label="روابط التنقل السريع"
-            className="flex flex-wrap items-center gap-2"
+            className="flex shrink-0 items-center gap-1.5 sm:gap-2.5"
           >
             <Link
               href="/scan"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#1f1a15] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm"
+              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1f1a15] px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:px-4 sm:text-sm"
             >
-              <ScanLine className="h-4 w-4 text-[#e8c67a]" aria-hidden="true" />
+              <ScanLine
+                className="h-4 w-4 shrink-0 text-[#e8c67a]"
+                aria-hidden="true"
+              />
               <span>بوابة المسح</span>
             </Link>
             <Link
               href="/"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d8c8ad] bg-white px-4 py-2 text-xs font-bold text-[#1f1a15] transition hover:bg-[#faf7f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm"
+              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-3 py-2 text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#f2eadc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:px-4 sm:text-sm"
             >
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight
+                className="h-4 w-4 shrink-0 text-[#9a6f20]"
+                aria-hidden="true"
+              />
               <span>لوحة التحكم</span>
             </Link>
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl space-y-5 px-3.5 py-5 sm:space-y-6 sm:px-6 sm:py-8">
         {/* Polite Toast for Copy / Status Announcements */}
         <div role="status" aria-live="polite" aria-atomic="true">
           {copyMessage && (
@@ -497,17 +506,17 @@ export function PublicPassView({ initialPass, rawSig }: PublicPassViewProps) {
               <div className="mt-5 space-y-3">
                 <div className="rounded-xl border border-[#e7dfd3] bg-[#faf7f2] p-4">
                   <p className="text-xs font-bold text-[#6b5e50]">اسم الضيف</p>
-                  <p className="mt-1 text-2xl font-black text-[#1f1a15]">
+                  <p className="mt-1 break-words text-xl font-black text-[#1f1a15] sm:text-2xl">
                     {guest.guestName}
                   </p>
                 </div>
 
                 <div className="rounded-xl border-2 border-[#d4b06a] bg-gradient-to-l from-[#fffdf7] to-[#faf2e1] p-4">
                   <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#8c6317]">
-                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>مكان الكرسي والمقعد</span>
                   </p>
-                  <p className="mt-1.5 text-xl font-black text-[#1f1a15]">
+                  <p className="mt-1.5 break-words text-lg font-black text-[#1f1a15] sm:text-xl">
                     {seatDisplay}
                   </p>
                 </div>
@@ -670,7 +679,7 @@ export function PublicPassView({ initialPass, rawSig }: PublicPassViewProps) {
                     type="button"
                     disabled={isCheckingIn}
                     onClick={() => void handleGateCheckIn()}
-                    className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-base font-extrabold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                    className="inline-flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-base font-extrabold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                   >
                     {isCheckingIn ? (
                       <Loader2
@@ -694,7 +703,7 @@ export function PublicPassView({ initialPass, rawSig }: PublicPassViewProps) {
                     </p>
                     <Link
                       href="/scan"
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#1f1a15] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                      className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-[#1f1a15] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                     >
                       <ScanLine className="h-4 w-4 text-[#e8c67a]" aria-hidden="true" />
                       <span>فتح بوابة المسح</span>

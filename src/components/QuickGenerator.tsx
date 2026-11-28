@@ -40,7 +40,13 @@ export interface QuickGeneratorProps {
   onDataChanged: () => Promise<void>;
   onQuickSelectTemplate: (templateId: TemplateId) => Promise<void>;
   isSwitchingTemplate?: boolean;
-  onOpenDesignStudio: () => void;
+  onOpenDesignStudio: (
+    section?:
+      | "templates"
+      | "colors-qr"
+      | "typography-frame"
+      | "content-visibility",
+  ) => void;
   onOpenGuestsTab: () => void;
   onNotify: (
     type: "success" | "warning" | "error" | "info",
@@ -280,11 +286,18 @@ export function QuickGenerator({
   const handleStartNewGuest = () => {
     setSelectedGuestId(null);
     setJustCreatedGuest(null);
+    setGuestName("");
+    setPhone("");
+    setNotes("");
     setSeatWarning(null);
     setSingleError(null);
     setNameTouched(false);
     setSingleSubmitted(false);
-    guestNameInputRef.current?.focus();
+    const input = guestNameInputRef.current;
+    if (input) {
+      input.scrollIntoView({ behavior: "smooth", block: "center" });
+      input.focus();
+    }
   };
 
   const handleSingleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -807,8 +820,8 @@ export function QuickGenerator({
 
                   <button
                     type="button"
-                    onClick={onOpenDesignStudio}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#e2cfa7] bg-[#fdf8ee] px-3 py-1.5 text-xs font-bold text-[#8c651d] transition hover:bg-[#f7ebd1]"
+                    onClick={() => onOpenDesignStudio("colors-qr")}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#e2cfa7] bg-[#fdf8ee] px-3 py-1.5 text-xs font-bold text-[#8c651d] transition hover:bg-[#f7ebd1] focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none"
                   >
                     <span>تخصيص الألوان والخطوط</span>
                     <ArrowLeft className="h-3.5 w-3.5" />
@@ -964,12 +977,21 @@ export function QuickGenerator({
                         href={activePassUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-bold text-[#8c651d] hover:underline"
+                        className="inline-flex cursor-pointer items-center gap-1 font-bold text-[#8c651d] hover:underline"
                       >
                         <span>معاينة رابط الضيف</span>
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={handleStartNewGuest}
+                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-[#e2cfa7] bg-[#fdf7ea] px-4 py-3 text-sm font-extrabold text-[#7f5c1a] transition hover:border-[#b8892e] hover:bg-[#f8ecd1] focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none"
+                    >
+                      <Plus className="h-4 w-4 text-[#b8892e]" />
+                      <span>إضافة ضيف آخر +</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-4">

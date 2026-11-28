@@ -464,7 +464,29 @@ export function GuestsManager({
   const editNameInvalid = editTouchedName && editName.trim().length === 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
+      {/* Section Header with Prominent Quick Add CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-extrabold text-[#1f1a15] sm:text-xl">
+            الضيوف ومتابعة الحضور
+          </h2>
+          <p className="text-xs text-[#75624d] sm:text-sm">
+            إدارة كروت QR، تسجيل الدخول اليدوي، وتحميل أو طباعة الدعوات دفعة
+            واحدة
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenGeneratorTab}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-gradient-to-l from-[#b8892e] to-[#a17522] px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_6px_16px_rgba(184,137,46,0.24)] transition hover:from-[#a87b26] hover:to-[#8f661c] focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none"
+        >
+          <UserPlus className="h-4 w-4" />
+          <span>+ إضافة ضيف جديد</span>
+        </button>
+      </div>
+
       {/* Top 4 Stat Cards */}
       <section
         aria-label="إحصائيات الحضور"
@@ -963,9 +985,9 @@ export function GuestsManager({
                     </div>
 
                     {guest.checkedIn ? (
-                      <div className="text-left" title="تم التحقق — صاحب الـ QR">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                      <div className="shrink-0 text-left" title="تم التحقق — صاحب الـ QR">
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                           <span>✓ دخل القاعة</span>
                         </span>
                         {guest.checkedInAt && (
@@ -980,8 +1002,8 @@ export function GuestsManager({
                         )}
                       </div>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#e5ddd0] bg-[#f7f4ee] px-2.5 py-1 text-xs font-semibold text-[#6b5e50]">
-                        <Clock className="h-3 w-3" />
+                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#e5ddd0] bg-[#f7f4ee] px-2.5 py-1 text-xs font-semibold text-[#6b5e50]">
+                        <Clock className="h-3 w-3 shrink-0" />
                         <span>في الانتظار</span>
                       </span>
                     )}
@@ -1001,9 +1023,9 @@ export function GuestsManager({
                     <button
                       type="button"
                       onClick={() => openPreviewModal(guest)}
-                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#e2cfa7] bg-[#fdf8ee] px-3 py-2 text-xs font-bold text-[#8c651d]"
+                      className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#e2cfa7] bg-[#fdf8ee] px-3 py-2 text-xs font-bold text-[#8c651d] transition hover:bg-[#f6e8c8]"
                     >
-                      <QrCode className="h-3.5 w-3.5" />
+                      <QrCode className="h-3.5 w-3.5 shrink-0" />
                       <span>عرض الكارت / QR</span>
                     </button>
 
@@ -1012,12 +1034,12 @@ export function GuestsManager({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleUndoCheckIn(guest)}
-                        className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#dfd2bc] bg-white px-3 py-2 text-xs font-semibold text-[#5c4f41]"
+                        className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#dfd2bc] bg-white px-3 py-2 text-xs font-semibold text-[#5c4f41] transition hover:bg-amber-50 disabled:opacity-50"
                       >
                         {isBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <RotateCcw className="h-3.5 w-3.5" />
+                          <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                         )}
                         <span>إلغاء الدخول</span>
                       </button>
@@ -1026,12 +1048,12 @@ export function GuestsManager({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleManualCheckIn(guest)}
-                        className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white"
+                        className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
                       >
                         {isBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <UserCheck className="h-3.5 w-3.5" />
+                          <UserCheck className="h-3.5 w-3.5 shrink-0" />
                         )}
                         <span>تسجيل دخول ✓</span>
                       </button>
@@ -1040,18 +1062,18 @@ export function GuestsManager({
                     <button
                       type="button"
                       onClick={() => openEditModal(guest)}
-                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#e5d9c3] bg-white px-3 py-2 text-xs font-semibold text-[#3c3126]"
+                      className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#e5d9c3] bg-white px-3 py-2 text-xs font-semibold text-[#3c3126] transition hover:border-[#b8892e]"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-3.5 w-3.5 shrink-0" />
                       <span>تعديل</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => openDeleteModal(guest)}
-                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50/60 px-3 py-2 text-xs font-semibold text-red-700"
+                      className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50/60 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" />
                       <span>حذف</span>
                     </button>
                   </div>

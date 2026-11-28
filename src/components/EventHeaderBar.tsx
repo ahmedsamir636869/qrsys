@@ -340,80 +340,79 @@ export function EventHeaderBar({
     <>
       <section
         aria-label="ملخص المناسبة الحالية"
-        className="relative overflow-hidden rounded-3xl border border-[#e5d9c3] bg-gradient-to-l from-[#fffdf9] via-[#fdf9f0] to-[#f8f1e3] px-5 py-4 shadow-[0_6px_24px_rgba(31,26,21,0.05)] sm:px-6 sm:py-5"
+        className="relative overflow-hidden rounded-2xl border border-[#e5d9c3] bg-gradient-to-l from-[#fffdf9] via-[#fdf9f0] to-[#f8f1e3] px-4 py-3 shadow-[0_4px_16px_rgba(31,26,21,0.04)] sm:px-5 sm:py-3.5"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -left-16 h-40 w-40 rounded-full bg-[#b8892e]/10 blur-2xl"
+          className="pointer-events-none absolute -top-16 -left-16 h-32 w-32 rounded-full bg-[#b8892e]/10 blur-2xl"
         />
 
-        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          {/* Event identity */}
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e2cfa7] bg-[#fbf3e2] px-3 py-0.5 text-xs font-semibold text-[#8c651d]">
+        <div className="relative flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+          {/* Event identity — compact single cluster */}
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#e2cfa7] bg-[#fbf3e2] px-2.5 py-0.5 text-[11px] font-bold text-[#8c651d]">
                 {activeEvent.eventType === "wedding" ? (
                   <>
-                    <Heart className="h-3.5 w-3.5 fill-[#b8892e]/20 text-[#b8892e]" />
+                    <Heart className="h-3 w-3 fill-[#b8892e]/20 text-[#b8892e]" />
                     حفل زفاف
                   </>
                 ) : (
                   <>
-                    <PartyPopper className="h-3.5 w-3.5 text-[#b8892e]" />
-                    حفلة / مناسبة خاصة
+                    <PartyPopper className="h-3 w-3 text-[#b8892e]" />
+                    حفلة خاصة
                   </>
                 )}
               </span>
 
-              {/* Live Attendance Pill */}
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-xs font-bold text-emerald-800"
-                title={`نسبة الحضور ${attendanceRate}%`}
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>
-                  تم الدخول {checkedInCount} / {totalGuests}
-                </span>
-                <span className="text-emerald-600">✓</span>
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="font-[family-name:var(--font-amiri)] text-2xl font-bold tracking-tight text-[#1f1a15] sm:text-3xl">
+              <h2 className="truncate font-[family-name:var(--font-amiri)] text-lg font-bold tracking-tight text-[#1f1a15] sm:text-2xl">
                 {headline}
               </h2>
+
               {activeEvent.eventType === "wedding" &&
                 activeEvent.eventTitle &&
-                activeEvent.eventTitle !== `حفل زفاف ${activeEvent.groomName} و${activeEvent.brideName}` && (
-                  <span className="text-sm font-medium text-[#75624d]">
+                activeEvent.eventTitle !==
+                  `حفل زفاف ${activeEvent.groomName} و${activeEvent.brideName}` && (
+                  <span className="hidden text-xs font-medium text-[#75624d] xl:inline">
                     — {activeEvent.eventTitle}
                   </span>
                 )}
+
+              {/* Live Attendance Pill */}
+              <span
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800"
+                title={`نسبة الحضور ${attendanceRate}%`}
+              >
+                <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                <span>
+                  تم الدخول {checkedInCount} / {totalGuests} ✓
+                </span>
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-[#5c4f41]">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <MapPin className="h-4 w-4 shrink-0 text-[#b8892e]" />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5c4f41] sm:text-[13px]">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#b8892e]" />
                 <span>{activeEvent.hallName || "لم يُحدد اسم القاعة"}</span>
               </span>
               {formattedDate && (
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays className="h-4 w-4 shrink-0 text-[#b8892e]" />
+                <span className="inline-flex items-center gap-1">
+                  <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#b8892e]" />
                   <span>{formattedDate}</span>
                 </span>
               )}
               {formattedTime && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 shrink-0 text-[#b8892e]" />
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-[#b8892e]" />
                   <span>{formattedTime}</span>
                 </span>
               )}
             </div>
           </div>
 
-          {/* Switcher & Actions */}
-          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
-            <div className="min-w-[190px] flex-1 sm:flex-none">
+          {/* Switcher & Actions — compact row */}
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+            <div className="min-w-[160px] flex-1 sm:flex-none">
               <label htmlFor="event-switcher" className="sr-only">
                 تبديل المناسبة
               </label>
@@ -422,7 +421,7 @@ export function EventHeaderBar({
                 value={activeEvent.id}
                 onChange={(e) => onSelectEvent(e.target.value)}
                 aria-label="تبديل المناسبة"
-                className="w-full cursor-pointer rounded-xl border border-[#dfd2bc] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1f1a15] shadow-xs transition hover:border-[#b8892e] focus:border-[#b8892e] focus:ring-2 focus:ring-[#b8892e]/20 focus:outline-none"
+                className="w-full cursor-pointer rounded-xl border border-[#dfd2bc] bg-white px-3 py-1.5 text-xs font-semibold text-[#1f1a15] shadow-xs transition hover:border-[#b8892e] focus:border-[#b8892e] focus:ring-2 focus:ring-[#b8892e]/20 focus:outline-none sm:text-sm"
               >
                 {events.map((ev) => (
                   <option key={ev.id} value={ev.id}>
@@ -436,18 +435,18 @@ export function EventHeaderBar({
             <button
               type="button"
               onClick={openEditModal}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#dfd2bc] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#3c3126] shadow-xs transition hover:border-[#b8892e] hover:bg-[#fdf8ee] focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#dfd2bc] bg-white px-3 py-1.5 text-xs font-semibold text-[#3c3126] shadow-xs transition hover:border-[#b8892e] hover:bg-[#fdf8ee] focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none sm:text-sm"
             >
-              <Pencil className="h-4 w-4 text-[#b8892e]" />
-              <span>تعديل بيانات المناسبة</span>
+              <Pencil className="h-3.5 w-3.5 text-[#b8892e]" />
+              <span>تعديل المناسبة</span>
             </button>
 
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1f1a15] px-4 py-2.5 text-sm font-semibold text-[#fdf8ee] shadow-sm transition hover:bg-[#352c24] focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1f1a15] px-3 py-1.5 text-xs font-semibold text-[#fdf8ee] shadow-sm transition hover:bg-[#352c24] focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none sm:text-sm"
             >
-              <Plus className="h-4 w-4 text-[#e0b861]" />
+              <Plus className="h-3.5 w-3.5 text-[#e0b861]" />
               <span>مناسبة جديدة</span>
             </button>
           </div>

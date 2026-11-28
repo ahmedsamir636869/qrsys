@@ -2,8 +2,12 @@
 
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
   Frame,
   LayoutTemplate,
@@ -14,6 +18,7 @@ import {
   Save,
   Sparkles,
   Type,
+  Undo2,
   Wand2,
 } from "lucide-react";
 import {
@@ -48,14 +53,20 @@ import type {
 
 import { QrCardPreview } from "./QrCardPreview";
 
+export type StudioTabId =
+  | "templates"
+  | "colors-qr"
+  | "typography-frame"
+  | "content-visibility";
+
 export interface DesignStudioProps {
   event: EventRecord;
   sampleGuest?: GuestRecord | null;
   onSaveDesign: (design: DesignConfig) => Promise<void>;
   isSaving?: boolean;
+  initialTab?: StudioTabId;
+  onBack?: () => void;
 }
-
-type StudioTabId = "templates" | "colors-qr" | "typography-frame" | "content-visibility";
 
 const STUDIO_TABS: Array<{ id: StudioTabId; label: string }> = [
   { id: "templates", label: "القوالب الجاهزة" },
@@ -275,6 +286,8 @@ export function DesignStudio({
   sampleGuest,
   onSaveDesign,
   isSaving = false,
+  initialTab,
+  onBack,
 }: DesignStudioProps) {
   const uid = useId();
   const eventKey = `${event.id}:${event.updatedAt}`;
@@ -285,12 +298,36 @@ export function DesignStudio({
     eventKey,
     config: { ...event.design },
   }));
-  const [activeTab, setActiveTab] = useState<StudioTabId>("templates");
+
+  const resolvedInitialTab: StudioTabId = initialTab ?? "templates";
+  const [tabState, setTabState] = useState<{
+    syncedInitialTab: StudioTabId;
+    current: StudioTabId;
+  }>(() => ({
+    syncedInitialTab: resolvedInitialTab,
+    current: resolvedInitialTab,
+  }));
+
+  const activeTab: StudioTabId =
+    tabState.syncedInitialTab === resolvedInitialTab
+      ? tabState.current
+      : resolvedInitialTab;
+
+  const setActiveTab = (nextTab: StudioTabId) => {
+    setTabState({
+      syncedInitialTab: resolvedInitialTab,
+      current: nextTab,
+    });
+  };
+
   const [previewCheckedIn, setPreviewCheckedIn] = useState(false);
+  const [mobilePreviewExpanded, setMobilePreviewExpanded] = useState(true);
+  const [savingMode, setSavingMode] = useState<"save" | "save-and-back" | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
   const tabRefs = useRef<Partial<Record<StudioTabId, HTMLButtonElement | null>>>({});
 
   const draft = draftState.eventKey === eventKey ? draftState.config : event.design;
+  const busySaving = isSaving || savingMode !== null;
 
   const setDraft = (
     updater: DesignConfig | ((prev: DesignConfig) => DesignConfig),
@@ -320,6 +357,17 @@ export function DesignStudio({
     () => getTemplateMeta(draft.templateId),
     [draft.templateId],
   );
+
+  const activeTabIndex = useMemo(
+    () => STUDIO_TABS.findIndex((t) => t.id === activeTab),
+    [activeTab],
+  );
+
+  const prevTab = activeTabIndex > 0 ? STUDIO_TABS[activeTabIndex - 1] : null;
+  const nextTab =
+    activeTabIndex >= 0 && activeTabIndex < STUDIO_TABS.length - 1
+      ? STUDIO_TABS[activeTabIndex + 1]
+      : null;
 
   const previewGuest = useMemo(() => {
     if (sampleGuest) {
@@ -373,6 +421,11 @@ export function DesignStudio({
     );
   };
 
+  const handleDiscardChanges = () => {
+    setDraft({ ...event.design });
+    setStatusMessage("تم التراجع عن التعديلات غير المحفوظة.");
+  };
+
   const handleAutoFixQrContrast = () => {
     setDraft((prev) => ({
       ...prev,
@@ -382,11 +435,11 @@ export function DesignStudio({
     setStatusMessage("تم ضبط ألوان رمز QR لتباين مثالي 18.4:1.");
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (isSaving) {
+  const persistDesign = async (returnAfter: boolean) => {
+    if (busySaving) {
       return;
     }
+    setSavingMode(returnAfter ? "save-and-back" : "save");
     setStatusMessage("جاري حفظ التصميم وتطبيقه على جميع الدعوات...");
     try {
       await onSaveDesign({
@@ -395,9 +448,25 @@ export function DesignStudio({
         qrCaption: draft.qrCaption.trim().slice(0, 120),
       });
       setStatusMessage("تم حفظ التصميم بنجاح وتطبيقه على جميع كروت الدعوة.");
+      if (returnAfter && onBack) {
+        onBack();
+      }
     } catch {
       setStatusMessage("تعذّر حفظ التصميم. يرجى المحاولة مرة أخرى.");
+    } finally {
+      setSavingMode(null);
     }
+  };
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await persistDesign(false);
+  };
+
+  const handleSelectStudioTab = (targetTab: StudioTabId) => {
+    setActiveTab(targetTab);
+    const btn = tabRefs.current[targetTab];
+    btn?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
@@ -417,25 +486,36 @@ export function DesignStudio({
 
     if (nextIndex !== null) {
       e.preventDefault();
-      const nextTab = STUDIO_TABS[nextIndex];
-      setActiveTab(nextTab.id);
-      const btn = tabRefs.current[nextTab.id];
+      const targetTab = STUDIO_TABS[nextIndex];
+      setActiveTab(targetTab.id);
+      const btn = tabRefs.current[targetTab.id];
       btn?.focus();
       btn?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   };
 
   return (
-    <section className="space-y-5">
-      {/* Studio Heading & Action Bar */}
+    <section className="space-y-4">
       <form
         aria-labelledby={`${uid}-heading`}
         onSubmit={handleSubmit}
-        className="space-y-5"
+        className="space-y-4"
       >
-        <div className="flex flex-col gap-3 rounded-2xl border border-[#e6ddd0] bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div className="space-y-1">
+        {/* Top Studio Bar with Unmistakable Back, Discard, Save & Save-and-Back Controls */}
+        <div className="flex flex-col gap-3.5 rounded-2xl border border-[#e6ddd0] bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#d6c9b6] bg-[#fcf8f0] px-3.5 py-2 text-sm font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#f6eddc] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                >
+                  <ArrowRight className="h-4 w-4 text-[#8c6720]" aria-hidden="true" />
+                  <span>العودة لإنشاء QR</span>
+                </button>
+              )}
+
               <h2
                 id={`${uid}-heading`}
                 className="flex items-center gap-2 text-lg font-extrabold text-[#1f1a15] sm:text-xl"
@@ -456,37 +536,71 @@ export function DesignStudio({
                 </span>
               )}
             </div>
-            <p className="text-sm text-[#6f5d48]">
-              اختر قالباً جاهزاً أو خصّص الألوان وشكل رمز QR والخطوط — ستنعكس التغييرات فوراً على
-              جميع كروت الضيوف عند الحفظ.
-            </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleResetToTemplateDefaults}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#d6c9b6] bg-white px-4 py-2 text-sm font-semibold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
-            >
-              <RotateCcw className="h-4 w-4 text-[#8c6720]" aria-hidden="true" />
-              <span>استعادة افتراضي القالب</span>
-            </button>
-
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#b8892e] px-5 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-[#9c7222] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#1f1a15] disabled:cursor-not-allowed disabled:opacity-65"
-            >
-              {isSaving ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Save className="h-4 w-4" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-2">
+              {hasUnsavedChanges && (
+                <button
+                  type="button"
+                  onClick={handleDiscardChanges}
+                  disabled={busySaving}
+                  className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#e2d6c3] bg-[#faf7f2] px-3.5 py-2 text-sm font-semibold text-[#544637] transition hover:border-[#b8892e] hover:bg-[#f4ede0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Undo2 className="h-4 w-4 text-[#8c6720]" aria-hidden="true" />
+                  <span>تراجع عن التعديلات</span>
+                </button>
               )}
-              <span>
-                {isSaving ? "جاري الحفظ..." : "حفظ التصميم وتطبيقه على جميع الدعوات"}
-              </span>
-            </button>
+
+              <button
+                type="button"
+                onClick={handleResetToTemplateDefaults}
+                disabled={busySaving}
+                className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2 text-sm font-semibold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RotateCcw className="h-4 w-4 text-[#8c6720]" aria-hidden="true" />
+                <span>استعادة افتراضي القالب</span>
+              </button>
+
+              <button
+                type="submit"
+                disabled={busySaving}
+                className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#b8892e] px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-[#9c7222] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#1f1a15] disabled:cursor-not-allowed disabled:opacity-65"
+              >
+                {savingMode === "save" || (isSaving && savingMode !== "save-and-back") ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>
+                  {savingMode === "save" || (isSaving && savingMode !== "save-and-back")
+                    ? "جاري الحفظ..."
+                    : "حفظ التصميم"}
+                </span>
+              </button>
+
+              {hasUnsavedChanges && onBack && (
+                <button
+                  type="button"
+                  onClick={() => void persistDesign(true)}
+                  disabled={busySaving}
+                  className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-[#047857] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#059669] disabled:cursor-not-allowed disabled:opacity-65"
+                >
+                  {savingMode === "save-and-back" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {savingMode === "save-and-back" ? "جاري الحفظ..." : "حفظ والعودة ✓"}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
+
+          <p className="text-sm text-[#6f5d48]">
+            اختر قالباً جاهزاً أو خصّص الألوان وشكل رمز QR والخطوط — ستنعكس التغييرات فوراً على
+            جميع كروت الضيوف عند الحفظ.
+          </p>
         </div>
 
         {/* Contrast Warning Banner (never color alone: icon + explicit text + 1-click fix) */}
@@ -496,7 +610,10 @@ export function DesignStudio({
             className="flex flex-col gap-3 rounded-2xl border-2 border-[#dc2626]/45 bg-[#fef2f2] p-4 text-[#991b1b] sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#dc2626]" aria-hidden="true" />
+              <AlertTriangle
+                className="mt-0.5 h-5 w-5 shrink-0 text-[#dc2626]"
+                aria-hidden="true"
+              />
               <div className="space-y-0.5">
                 <p className="text-sm font-extrabold">
                   تحذير قابلية المسح — نسبة تباين QR ({contrast.ratio}:1)
@@ -507,7 +624,7 @@ export function DesignStudio({
             <button
               type="button"
               onClick={handleAutoFixQrContrast}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#991b1b] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#7f1d1d] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#991b1b]"
+              className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#991b1b] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#7f1d1d] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#991b1b]"
             >
               <Wand2 className="h-4 w-4" aria-hidden="true" />
               <span>إصلاح التباين تلقائياً</span>
@@ -515,12 +632,12 @@ export function DesignStudio({
           </div>
         )}
 
-        {/* Main 2-Column Studio Workspace */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Controls Column (start / right in RTL) */}
-          <div className="space-y-4 lg:col-span-7">
-            {/* Accessible single-row tablist */}
+        {/* Main 2-Column Studio Workspace (Mobile: Preview first & collapsible; Desktop: Sticky beside controls) */}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          {/* Controls Column (second on mobile, first/right in RTL on desktop) */}
+          <div className="order-last space-y-4 lg:order-first lg:col-span-7">
             <div className="rounded-2xl border border-[#e6ddd0] bg-white shadow-xs">
+              {/* Accessible single-row tablist */}
               <div
                 role="tablist"
                 aria-label="أقسام تخصيص تصميم الكارت"
@@ -547,10 +664,10 @@ export function DesignStudio({
                         });
                       }}
                       onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                      className={`relative flex min-h-[48px] shrink-0 items-center gap-2 px-4 py-3 text-sm font-bold whitespace-nowrap transition focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-[#b8892e] ${
+                      className={`relative flex min-h-[48px] shrink-0 cursor-pointer items-center gap-2 rounded-t-xl px-4 py-3 text-sm font-bold whitespace-nowrap transition focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-[#b8892e] ${
                         selected
-                          ? "text-[#1f1a15] after:absolute after:inset-x-2 after:bottom-0 after:border-b-[3px] after:border-[#b8892e] after:content-['']"
-                          : "text-[#6f5d48] hover:text-[#1f1a15]"
+                          ? "bg-[#fcf8f0]/75 text-[#1f1a15] after:absolute after:inset-x-2 after:bottom-0 after:border-b-[3px] after:border-[#b8892e] after:content-['']"
+                          : "text-[#6f5d48] hover:bg-[#faf7f2] hover:text-[#1f1a15]"
                       }`}
                     >
                       {tab.id === "templates" && (
@@ -603,7 +720,7 @@ export function DesignStudio({
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => applyTemplatePreset(tpl.id)}
-                            className={`group flex flex-col gap-3 rounded-2xl border-2 p-4 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                            className={`group flex cursor-pointer flex-col gap-3 rounded-2xl border-2 p-4 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                               isSelected
                                 ? "border-[#b8892e] bg-[#fcf8f0] shadow-xs"
                                 : "border-[#e7dfd2] bg-white hover:border-[#cbb898]"
@@ -710,7 +827,7 @@ export function DesignStudio({
                       <button
                         type="button"
                         onClick={handleAutoFixQrContrast}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#991b1b] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#7f1d1d] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#991b1b]"
+                        className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#991b1b] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#7f1d1d] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#991b1b]"
                       >
                         <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>ضبط تباين آمن</span>
@@ -735,7 +852,7 @@ export function DesignStudio({
                             }));
                             setStatusMessage(`تم تطبيق تناسق الألوان "${harmony.nameAr}".`);
                           }}
-                          className="flex min-h-[48px] items-center gap-2.5 rounded-xl border border-[#e7dfd2] bg-[#fcfaf7] px-3 py-2 text-start text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                          className="flex min-h-[48px] cursor-pointer items-center gap-2.5 rounded-xl border border-[#e7dfd2] bg-[#fcfaf7] px-3 py-2 text-start text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                         >
                           <span
                             aria-hidden="true"
@@ -804,7 +921,7 @@ export function DesignStudio({
                             type="button"
                             aria-pressed={selected}
                             onClick={() => updateDraft("qrDotStyle", opt.value)}
-                            className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border-2 px-3.5 py-2.5 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                            className={`flex min-h-[56px] cursor-pointer flex-col items-start justify-center rounded-xl border-2 px-3.5 py-2.5 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                               selected
                                 ? "border-[#b8892e] bg-[#fcf8f0] text-[#1f1a15]"
                                 : "border-[#e7dfd2] bg-white text-[#4b3e30] hover:border-[#cbb898]"
@@ -837,7 +954,7 @@ export function DesignStudio({
                             type="button"
                             aria-pressed={selected}
                             onClick={() => updateDraft("qrEyeStyle", opt.value)}
-                            className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-sm font-bold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                            className={`inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-sm font-bold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                               selected
                                 ? "border-[#b8892e] bg-[#fcf8f0] text-[#1f1a15]"
                                 : "border-[#e7dfd2] bg-white text-[#4b3e30] hover:border-[#cbb898]"
@@ -867,7 +984,7 @@ export function DesignStudio({
                             type="button"
                             aria-pressed={selected}
                             onClick={() => updateDraft("qrEmblem", opt.value)}
-                            className={`flex min-h-[48px] items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-sm font-bold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                            className={`flex min-h-[48px] cursor-pointer items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-sm font-bold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                               selected
                                 ? "border-[#b8892e] bg-[#fcf8f0] text-[#1f1a15]"
                                 : "border-[#e7dfd2] bg-white text-[#4b3e30] hover:border-[#cbb898]"
@@ -883,7 +1000,10 @@ export function DesignStudio({
                               <span>{opt.label}</span>
                             </span>
                             {selected && (
-                              <Check className="h-4 w-4 shrink-0 text-[#b8892e]" aria-hidden="true" />
+                              <Check
+                                className="h-4 w-4 shrink-0 text-[#b8892e]"
+                                aria-hidden="true"
+                              />
                             )}
                           </button>
                         );
@@ -914,7 +1034,7 @@ export function DesignStudio({
                             type="button"
                             aria-pressed={selected}
                             onClick={() => updateDraft("fontFamily", font.value)}
-                            className={`flex flex-col items-start gap-1.5 rounded-xl border-2 p-3.5 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                            className={`flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border-2 p-3.5 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                               selected
                                 ? "border-[#b8892e] bg-[#fcf8f0]"
                                 : "border-[#e7dfd2] bg-white hover:border-[#cbb898]"
@@ -952,7 +1072,7 @@ export function DesignStudio({
                             type="button"
                             aria-pressed={selected}
                             onClick={() => updateDraft("borderStyle", border.value)}
-                            className={`flex min-h-[58px] flex-col items-start justify-center rounded-xl border-2 px-4 py-2.5 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                            className={`flex min-h-[58px] cursor-pointer flex-col items-start justify-center rounded-xl border-2 px-4 py-2.5 text-start transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                               selected
                                 ? "border-[#b8892e] bg-[#fcf8f0]"
                                 : "border-[#e7dfd2] bg-white hover:border-[#cbb898]"
@@ -985,7 +1105,7 @@ export function DesignStudio({
                             type="button"
                             aria-pressed={selected}
                             onClick={() => updateDraft("cardAspect", aspect.value)}
-                            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl border-2 px-3 py-2.5 text-center transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                            className={`flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 px-3 py-2.5 text-center transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                               selected
                                 ? "border-[#b8892e] bg-[#fcf8f0] text-[#1f1a15]"
                                 : "border-[#e7dfd2] bg-white text-[#4b3e30] hover:border-[#cbb898]"
@@ -1051,7 +1171,7 @@ export function DesignStudio({
                             key={phrase}
                             type="button"
                             onClick={() => updateDraft("headerPhrase", phrase)}
-                            className="rounded-full border border-[#dfd5c5] bg-white px-3 py-1.5 text-xs font-medium text-[#544637] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                            className="cursor-pointer rounded-full border border-[#dfd5c5] bg-white px-3 py-1.5 text-xs font-medium text-[#544637] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                           >
                             {phrase}
                           </button>
@@ -1139,16 +1259,76 @@ export function DesignStudio({
                   </fieldset>
                 </div>
               </div>
+
+              {/* Guided Prev / Next Studio Section Flow Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#ece4d7] bg-[#fcfaf7] px-4 py-3 sm:px-5">
+                {prevTab ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectStudioTab(prevTab.id)}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2 text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm"
+                  >
+                    <ArrowRight className="h-4 w-4 text-[#8c6720]" aria-hidden="true" />
+                    <span>السابق: {prevTab.label}</span>
+                  </button>
+                ) : onBack ? (
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2 text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm"
+                  >
+                    <ArrowRight className="h-4 w-4 text-[#8c6720]" aria-hidden="true" />
+                    <span>العودة لإنشاء QR</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                {nextTab ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectStudioTab(nextTab.id)}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#1f1a15] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#352d24] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm"
+                  >
+                    <span>التالي: {nextTab.label}</span>
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (hasUnsavedChanges) {
+                        void persistDesign(Boolean(onBack));
+                      } else if (onBack) {
+                        onBack();
+                      }
+                    }}
+                    disabled={busySaving}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#059669] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#047857] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#059669] disabled:cursor-not-allowed disabled:opacity-65 sm:text-sm"
+                  >
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {hasUnsavedChanges
+                        ? onBack
+                          ? "حفظ والعودة لإنشاء QR ✓"
+                          : "حفظ التصميم ✓"
+                        : onBack
+                          ? "تم — العودة لإنشاء QR"
+                          : "التصميم جاهز ✓"}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Sticky Live Card Preview Column (end / left in RTL) */}
+          {/* Live Card Preview Column (Top & collapsible on mobile, Sticky side-by-side on desktop) */}
           <aside
             aria-label="معاينة حية لكارت الدعوة"
-            className="space-y-3 lg:sticky lg:top-24 lg:col-span-5"
+            className="order-first space-y-3 lg:order-last lg:sticky lg:top-20 lg:col-span-5"
           >
             <div className="rounded-2xl border border-[#e6ddd0] bg-white p-4 shadow-xs">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <span className="text-sm font-extrabold text-[#1f1a15]">
                     معاينة حية — {activeTemplateMeta.nameAr}
@@ -1171,22 +1351,47 @@ export function DesignStudio({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  aria-pressed={previewCheckedIn}
-                  onClick={() => setPreviewCheckedIn((prev) => !prev)}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
-                    previewCheckedIn
-                      ? "border-[#059669] bg-[#ecfdf5] text-[#047857]"
-                      : "border-[#d6c9b6] bg-[#fcfaf7] text-[#544637] hover:border-[#b8892e]"
-                  }`}
-                >
-                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{previewCheckedIn ? "✓ ختم الدخول ظاهر" : "معاينة ختم الدخول"}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={previewCheckedIn}
+                    onClick={() => setPreviewCheckedIn((prev) => !prev)}
+                    className={`inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                      previewCheckedIn
+                        ? "border-[#059669] bg-[#ecfdf5] text-[#047857]"
+                        : "border-[#d6c9b6] bg-[#fcfaf7] text-[#544637] hover:border-[#b8892e]"
+                    }`}
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{previewCheckedIn ? "✓ ختم الدخول ظاهر" : "ختم الدخول"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-expanded={mobilePreviewExpanded}
+                    onClick={() => setMobilePreviewExpanded((prev) => !prev)}
+                    className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-[#d6c9b6] bg-white px-3 py-1.5 text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] lg:hidden"
+                  >
+                    {mobilePreviewExpanded ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5 text-[#8c6720]" aria-hidden="true" />
+                        <span>إخفاء المعاينة</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5 text-[#8c6720]" aria-hidden="true" />
+                        <span>إظهار المعاينة الحيّة</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
-              <div className="mx-auto max-w-[390px]">
+              <div
+                className={`mt-3 mx-auto max-w-[300px] sm:max-w-[340px] lg:block lg:max-w-[390px] ${
+                  mobilePreviewExpanded ? "block" : "hidden"
+                }`}
+              >
                 <QrCardPreview
                   event={event}
                   guest={previewGuest}
@@ -1199,6 +1404,80 @@ export function DesignStudio({
             </div>
           </aside>
         </div>
+
+        {/* Floating Sticky Unsaved Changes Bar (always reachable while scrolling deep inside pickers) */}
+        {hasUnsavedChanges && (
+          <div
+            role="region"
+            aria-label="إجراءات حفظ التعديلات"
+            className="sticky bottom-20 z-30 rounded-2xl border-2 border-[#b8892e]/55 bg-[#fffdf9]/95 p-3.5 shadow-[0_12px_36px_rgba(31,26,21,0.18)] backdrop-blur-md lg:bottom-4"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fef3c7] text-[#b45309]">
+                  <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-[#1f1a15]">
+                    تعديلات غير محفوظة على التصميم
+                  </p>
+                  <p className="text-xs text-[#6f5d48]">
+                    احفظ لتطبيق الشكل الجديد على جميع بطاقات الضيوف، أو تراجع للعودة للشكل السابق.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDiscardChanges}
+                  disabled={busySaving}
+                  className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2 text-sm font-semibold text-[#544637] transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Undo2 className="h-4 w-4 text-[#8c6720]" aria-hidden="true" />
+                  <span>تراجع</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={busySaving}
+                  className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#b8892e] px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-[#9c7222] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#1f1a15] disabled:cursor-not-allowed disabled:opacity-65"
+                >
+                  {savingMode === "save" || (isSaving && savingMode !== "save-and-back") ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Save className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {savingMode === "save" || (isSaving && savingMode !== "save-and-back")
+                      ? "جاري الحفظ..."
+                      : "حفظ التصميم"}
+                  </span>
+                </button>
+
+                {onBack && (
+                  <button
+                    type="button"
+                    onClick={() => void persistDesign(true)}
+                    disabled={busySaving}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-[#047857] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#059669] disabled:cursor-not-allowed disabled:opacity-65"
+                  >
+                    {savingMode === "save-and-back" ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {savingMode === "save-and-back"
+                        ? "جاري الحفظ..."
+                        : "حفظ والعودة لإنشاء QR ✓"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         <span className="sr-only" role="status" aria-live="polite">
           {statusMessage}

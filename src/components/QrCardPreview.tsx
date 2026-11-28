@@ -270,12 +270,12 @@ export function QrCardPreview({
       </div>
 
       {showActions && !isPreviewDraft && (
-        <div className="grid w-full grid-cols-2 gap-2.5">
+        <div className="grid w-full grid-cols-1 gap-2.5 min-[360px]:grid-cols-2">
           <button
             type="button"
             onClick={handleDownloadPng}
             disabled={isDownloading}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#1f1a15] px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#352d24] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] disabled:cursor-not-allowed disabled:opacity-65"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1f1a15] px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#352d24] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] disabled:cursor-not-allowed disabled:opacity-65"
           >
             {isDownloading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -289,7 +289,7 @@ export function QrCardPreview({
             type="button"
             onClick={handlePrint}
             disabled={isPrinting}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1f1a15] shadow-xs transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] disabled:cursor-not-allowed disabled:opacity-65"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1f1a15] shadow-xs transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] disabled:cursor-not-allowed disabled:opacity-65"
           >
             {isPrinting ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -302,7 +302,7 @@ export function QrCardPreview({
           <button
             type="button"
             onClick={handleCopyLink}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1f1a15] shadow-xs transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#d6c9b6] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1f1a15] shadow-xs transition hover:border-[#b8892e] hover:bg-[#fcf8f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
           >
             {copiedLink ? (
               <Check className="h-4 w-4 text-[#059669]" aria-hidden="true" />
@@ -316,7 +316,7 @@ export function QrCardPreview({
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#047857] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#059669]"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#059669] px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#047857] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#059669]"
           >
             <Share2 className="h-4 w-4" aria-hidden="true" />
             <span>مشاركة واتساب</span>

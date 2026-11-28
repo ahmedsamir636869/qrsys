@@ -21,9 +21,16 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
-import { DesignStudio } from "@/components/DesignStudio";
+import { DesignStudio, type StudioTabId } from "@/components/DesignStudio";
 import { EventHeaderBar } from "@/components/EventHeaderBar";
 import { GateScanner } from "@/components/GateScanner";
 import { GuestsManager } from "@/components/GuestsManager";
@@ -55,6 +62,61 @@ export interface AppWorkspaceProps {
 }
 
 type WorkspaceTab = "generator" | "design" | "guests" | "scanner";
+
+const TAB_NAV_EVENT = "dawati:tab-nav";
+
+const VALID_WORKSPACE_TABS = new Set<WorkspaceTab>([
+  "generator",
+  "design",
+  "guests",
+  "scanner",
+]);
+
+const VALID_STUDIO_TABS = new Set<StudioTabId>([
+  "templates",
+  "colors-qr",
+  "typography-frame",
+  "content-visibility",
+]);
+
+function parseWorkspaceTab(raw: string | null): WorkspaceTab {
+  if (raw && VALID_WORKSPACE_TABS.has(raw as WorkspaceTab)) {
+    return raw as WorkspaceTab;
+  }
+  return "generator";
+}
+
+function parseStudioTab(raw: string | null): StudioTabId | undefined {
+  if (raw && VALID_STUDIO_TABS.has(raw as StudioTabId)) {
+    return raw as StudioTabId;
+  }
+  return undefined;
+}
+
+function subscribeToUrlLocation(callback: () => void): () => void {
+  window.addEventListener("popstate", callback);
+  window.addEventListener(TAB_NAV_EVENT, callback);
+  return () => {
+    window.removeEventListener("popstate", callback);
+    window.removeEventListener(TAB_NAV_EVENT, callback);
+  };
+}
+
+function getClientSearchSnapshot(): string {
+  return window.location.search;
+}
+
+function getServerSearchSnapshot(): string {
+  return "";
+}
+
+function smoothScrollToTop(): void {
+  if (typeof window === "undefined") return;
+  const prefersReduced =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: prefersReduced ? "auto" : "smooth" });
+}
 
 type ToastType = "success" | "warning" | "error" | "info";
 
@@ -160,7 +222,67 @@ export function AppWorkspace({
     initialEventId ?? initialEvents[0]?.id ?? null,
   );
   const [guests, setGuests] = useState<GuestRecord[]>(initialGuests);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("generator");
+
+  // SSR-safe URL-synced workspace tab & optional design studio section
+  const urlSearch = useSyncExternalStore(
+    subscribeToUrlLocation,
+    getClientSearchSnapshot,
+    getServerSearchSnapshot,
+  );
+
+  const activeTab = useMemo<WorkspaceTab>(() => {
+    const params = new URLSearchParams(urlSearch);
+    return parseWorkspaceTab(params.get("tab"));
+  }, [urlSearch]);
+
+  const designInitialTab = useMemo<StudioTabId | undefined>(() => {
+    if (activeTab !== "design") return undefined;
+    const params = new URLSearchParams(urlSearch);
+    return parseStudioTab(params.get("section"));
+  }, [activeTab, urlSearch]);
+
+  const navigateToTab = useCallback(
+    (
+      nextTab: WorkspaceTab,
+      options?: { designSection?: StudioTabId; replace?: boolean },
+    ) => {
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", nextTab);
+        if (nextTab === "design" && options?.designSection) {
+          url.searchParams.set("section", options.designSection);
+        } else {
+          url.searchParams.delete("section");
+        }
+
+        const nextHref = `${url.pathname}${url.search}${url.hash}`;
+        const currentHref = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        const historyState = {
+          tab: nextTab,
+          designSection:
+            nextTab === "design" ? options?.designSection : undefined,
+        };
+
+        if (options?.replace) {
+          window.history.replaceState(historyState, "", nextHref);
+        } else if (nextHref !== currentHref) {
+          window.history.pushState(historyState, "", nextHref);
+        }
+
+        window.dispatchEvent(new Event(TAB_NAV_EVENT));
+        smoothScrollToTop();
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      smoothScrollToTop();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const [isLoadingGuests, setIsLoadingGuests] = useState(false);
   const [isSavingDesign, setIsSavingDesign] = useState(false);
@@ -527,28 +649,33 @@ export function AppWorkspace({
   const navItems: Array<{
     id: WorkspaceTab;
     label: string;
+    mobileLabel: string;
     icon: React.ReactNode;
     badge?: string;
   }> = [
     {
       id: "generator",
       label: "إنشاء QR سريع",
+      mobileLabel: "إنشاء QR",
       icon: <QrCode className="h-4 w-4" />,
     },
     {
       id: "design",
       label: "قوالب وتخصيص الديزاين",
+      mobileLabel: "الديزاين",
       icon: <Palette className="h-4 w-4" />,
     },
     {
       id: "guests",
       label: "الضيوف والحضور",
+      mobileLabel: "الضيوف",
       icon: <Users className="h-4 w-4" />,
       badge: `${checkedInCount}/${totalGuests}`,
     },
     {
       id: "scanner",
       label: "مسح QR والدخول",
+      mobileLabel: "المسح",
       icon: <ScanLine className="h-4 w-4" />,
     },
   ];
@@ -557,22 +684,27 @@ export function AppWorkspace({
     <div className="min-h-screen bg-[#faf7f2] text-[#1f1a15]">
       {/* Sticky Top Navigation Header */}
       <header className="sticky top-0 z-40 border-b border-[#e5d9c3] bg-[#fffdf9]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 py-3 lg:flex-nowrap">
-            {/* Brand */}
-            <div className="flex shrink-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#c89a3b] to-[#986d1c] text-white shadow-sm">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between gap-2 py-2.5 lg:gap-2.5 lg:py-3">
+            {/* Clickable Brand Logo -> Returns Home cleanly */}
+            <button
+              type="button"
+              onClick={() => navigateToTab("generator")}
+              aria-label="دعوتي QR — العودة إلى إنشاء QR سريع"
+              className="group flex shrink-0 cursor-pointer items-center gap-2 rounded-2xl text-right transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none sm:gap-2.5"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#c89a3b] to-[#986d1c] text-white shadow-sm transition group-hover:scale-[1.03]">
                 <Sparkles className="h-4.5 w-4.5" />
               </span>
-              <div className="leading-tight whitespace-nowrap">
-                <h1 className="font-[family-name:var(--font-amiri)] text-xl font-bold tracking-tight text-[#1f1a15]">
+              <span className="block leading-tight whitespace-nowrap">
+                <span className="block font-[family-name:var(--font-amiri)] text-lg font-bold tracking-tight text-[#1f1a15] sm:text-xl">
                   دعوتي <span className="text-[#b8892e]">QR</span>
-                </h1>
-                <p className="hidden text-[11px] font-medium text-[#75624d] xl:block">
+                </span>
+                <span className="hidden text-[11px] font-medium text-[#75624d] xl:block">
                   دعوات الأفراح والحفلات الموثّقة
-                </p>
-              </div>
-            </div>
+                </span>
+              </span>
+            </button>
 
             {/* External Gate Screen Link & Supabase Status Pill (mobile/desktop) */}
             <div className="flex shrink-0 items-center gap-1.5 lg:order-3">
@@ -590,16 +722,17 @@ export function AppWorkspace({
                       ? `متصل بقاعدة بيانات Supabase (${storageStatus.projectHost})`
                       : "متصل بقاعدة بيانات Supabase"
                   }
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-200/90 bg-emerald-50/80 px-2.5 py-2 text-xs font-bold text-emerald-800"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-200/90 bg-emerald-50/80 px-2 py-1.5 text-[11px] font-bold text-emerald-800 sm:px-2.5 sm:py-2 sm:text-xs"
                 >
                   <Database className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                  <span>Supabase متصل ✓</span>
+                  <span className="hidden sm:inline">Supabase متصل ✓</span>
+                  <span className="sm:hidden">متصل ✓</span>
                 </span>
               ) : storageStatus?.supabaseConfigured ? (
                 <button
                   type="button"
                   onClick={openSupabaseDialog}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900 shadow-xs transition hover:border-amber-400 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] font-bold text-amber-900 shadow-xs transition hover:border-amber-400 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none sm:px-2.5 sm:py-2 sm:text-xs"
                 >
                   <Database className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>تفعيل Supabase</span>
@@ -610,18 +743,18 @@ export function AppWorkspace({
                 href="/scan"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-100"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-100 sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs"
               >
-                <ScanLine className="h-4 w-4 shrink-0 text-emerald-700" />
+                <ScanLine className="h-3.5 w-3.5 shrink-0 text-emerald-700 sm:h-4 sm:w-4" />
                 <span>شاشة البوابة</span>
                 <ArrowUpLeft className="h-3.5 w-3.5 shrink-0" />
               </Link>
             </div>
 
-            {/* Primary Navigation Tabs — single horizontal row, never wraps */}
+            {/* Desktop Primary Navigation Tabs (hidden on mobile; mobile uses fixed bottom nav) */}
             <nav
               aria-label="الأقسام الرئيسية"
-              className="flex w-full items-center gap-1 overflow-x-auto pb-0.5 lg:order-2 lg:w-auto lg:overflow-visible lg:pb-0"
+              className="hidden items-center gap-1 lg:order-2 lg:flex lg:w-auto"
             >
               {navItems.map((item) => {
                 const isActive = activeTab === item.id;
@@ -630,7 +763,7 @@ export function AppWorkspace({
                     key={item.id}
                     type="button"
                     aria-current={isActive ? "page" : undefined}
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => navigateToTab(item.id)}
                     className={`relative flex flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none xl:px-3 xl:text-[13px] ${
                       isActive
                         ? "bg-[#fdf6e7] text-[#1f1a15] after:absolute after:inset-x-2 after:bottom-0 after:border-b-[3px] after:border-[#b8892e] after:content-['']"
@@ -665,7 +798,7 @@ export function AppWorkspace({
       </header>
 
       {/* Workspace Body */}
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+      <main className="mx-auto max-w-7xl space-y-4 px-3 pt-4 pb-24 sm:px-6 lg:space-y-5 lg:px-8 lg:pt-5 lg:pb-8">
         {!activeEvent ? (
           <section className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#dcc9a7] bg-white px-6 py-16 text-center shadow-xs">
             <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-[#fdf6e7] text-[#b8892e]">
@@ -711,8 +844,12 @@ export function AppWorkspace({
                   onDataChanged={() => refreshActiveEventData(activeEvent.id)}
                   onQuickSelectTemplate={handleQuickSelectTemplate}
                   isSwitchingTemplate={isSwitchingTemplate}
-                  onOpenDesignStudio={() => setActiveTab("design")}
-                  onOpenGuestsTab={() => setActiveTab("guests")}
+                  onOpenDesignStudio={(section) =>
+                    navigateToTab("design", {
+                      designSection: section ?? "templates",
+                    })
+                  }
+                  onOpenGuestsTab={() => navigateToTab("guests")}
                   onNotify={notify}
                 />
               )}
@@ -723,6 +860,8 @@ export function AppWorkspace({
                   sampleGuest={guests[0] ?? null}
                   onSaveDesign={handleSaveDesign}
                   isSaving={isSavingDesign}
+                  initialTab={designInitialTab}
+                  onBack={() => navigateToTab("generator")}
                 />
               )}
 
@@ -731,7 +870,7 @@ export function AppWorkspace({
                   activeEvent={activeEvent}
                   guests={guests}
                   onDataChanged={() => refreshActiveEventData(activeEvent.id)}
-                  onOpenGeneratorTab={() => setActiveTab("generator")}
+                  onOpenGeneratorTab={() => navigateToTab("generator")}
                   onNotify={notify}
                 />
               )}
@@ -742,6 +881,7 @@ export function AppWorkspace({
                   onGuestCheckedIn={() =>
                     void refreshActiveEventData(activeEvent.id)
                   }
+                  onBack={() => navigateToTab("generator")}
                 />
               )}
             </section>
@@ -921,6 +1061,53 @@ export function AppWorkspace({
         </div>
       </dialog>
 
+      {/* Fixed Thumb-Friendly Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="التنقل السفلي السريع"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e5d9c3] bg-[#fffdf9]/95 shadow-[0_-6px_24px_rgba(31,26,21,0.07)] backdrop-blur-md lg:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          {navItems.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={`mobile-${item.id}`}
+                type="button"
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => navigateToTab(item.id)}
+                className={`relative flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold transition focus-visible:ring-2 focus-visible:ring-[#b8892e] focus-visible:outline-none ${
+                  isActive
+                    ? "bg-[#fdf6e7] text-[#1f1a15] before:absolute before:inset-x-3 before:top-0 before:border-t-[3px] before:border-[#b8892e] before:content-['']"
+                    : "text-[#6b5e50] hover:bg-[#f7f1e5] hover:text-[#1f1a15]"
+                }`}
+              >
+                <span className="relative flex items-center justify-center">
+                  <span
+                    className={
+                      isActive ? "text-[#b8892e]" : "text-[#8e7d69]"
+                    }
+                  >
+                    {item.icon}
+                  </span>
+                  {item.badge !== undefined && (
+                    <span
+                      className={`absolute -top-1.5 -left-4 rounded-full px-1.5 py-0.25 text-[9px] font-extrabold leading-tight ${
+                        isActive
+                          ? "bg-emerald-600 text-white"
+                          : "bg-[#efe7d8] text-[#5c4f41]"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </span>
+                <span className="truncate">{item.mobileLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {/* Accessible Live Region + Persistent Toast Notification Stack */}
       <p className="sr-only">إشعارات النظام</p>
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -930,7 +1117,7 @@ export function AppWorkspace({
       <div
         role="region"
         aria-label="الإشعارات"
-        className="pointer-events-none fixed bottom-4 start-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed bottom-20 start-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 lg:bottom-5"
       >
         {toasts.map((toast) => (
           <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />

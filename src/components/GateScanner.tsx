@@ -62,6 +62,7 @@ import type {
 export interface GateScannerProps {
   activeEvent?: EventWithStats | null;
   onGuestCheckedIn?: () => void;
+  onBack?: () => void;
 }
 
 type ScanTab = "camera" | "upload" | "manual";
@@ -432,6 +433,7 @@ function getOutcomeBadge(outcome: ScanOutcome): {
 export function GateScanner({
   activeEvent,
   onGuestCheckedIn,
+  onBack,
 }: GateScannerProps) {
   const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const readerElementId = `gate-qr-reader-${baseId}`;
@@ -1118,7 +1120,7 @@ export function GateScanner({
     });
   };
 
-  const handleResetForNextGuest = () => {
+  const handleResetForNextGuest = useCallback(() => {
     setResult(null);
     setNetworkError(null);
     setUploadError(null);
@@ -1131,7 +1133,51 @@ export function GateScanner({
       setManualError(null);
       manualInputRef.current?.focus();
     }
-  };
+  }, [activeTab, cameraStatus, resumeCameraScanning]);
+
+  useEffect(() => {
+    if (activeTab !== "camera" || cameraStatus !== "paused" || isCheckingIn) {
+      return;
+    }
+
+    const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.isComposing
+      ) {
+        return;
+      }
+      if (event.key !== " " && event.key !== "Enter") {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          tag === "BUTTON" ||
+          tag === "A" ||
+          target.isContentEditable ||
+          target.closest(
+            "button, a, input, textarea, select, [contenteditable='true']",
+          )
+        ) {
+          return;
+        }
+      }
+      event.preventDefault();
+      handleResetForNextGuest();
+    };
+
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleGlobalKeyDown);
+    };
+  }, [activeTab, cameraStatus, isCheckingIn, handleResetForNextGuest]);
 
   const crossEventMismatch = Boolean(
     activeEvent && result?.event && result.event.id !== activeEvent.id,
@@ -1148,31 +1194,42 @@ export function GateScanner({
         aria-label="إعدادات البوابة والمسح"
         className="rounded-2xl border border-[#e7dfd3] bg-white p-4 shadow-sm sm:p-5"
       >
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#b8892e]/12 text-[#9a6f20]">
+        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#b8892e]/12 text-[#9a6f20]">
                 <ScanLine className="h-5 w-5" aria-hidden="true" />
               </span>
-              <div>
-                <h2 className="text-lg font-extrabold text-[#1f1a15]">
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-[#1f1a15] sm:text-lg">
                   بوابة التحقق وتسجيل الدخول
                 </h2>
-                <p className="text-xs text-[#6b5e50]">
+                <p className="truncate text-xs text-[#6b5e50]">
                   {activeEvent
                     ? `المناسبة النشطة: ${formatEventTitle(activeEvent)} — ${activeEvent.hallName}`
                     : "جاهز للتحقق من أي دعوة مسجلة عبر التوقيع الرقمي"}
                 </p>
               </div>
             </div>
+
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-3.5 py-2 text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#f2eadc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm"
+              >
+                <ArrowRight className="h-4 w-4 shrink-0 text-[#9a6f20]" aria-hidden="true" />
+                <span>العودة لإنشاء QR</span>
+              </button>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             {/* Mode Toggle */}
             <div
               role="group"
               aria-label="وضع التحقق عند المسح"
-              className="inline-flex flex-wrap rounded-xl border border-[#e7dfd3] bg-[#faf7f2] p-1"
+              className="grid w-full grid-cols-1 gap-1 rounded-xl border border-[#e7dfd3] bg-[#faf7f2] p-1 sm:inline-flex sm:w-auto sm:flex-wrap"
             >
               <button
                 type="button"
@@ -1181,7 +1238,7 @@ export function GateScanner({
                   unlockAudioContext();
                   setMode("checkin");
                 }}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm ${
+                className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm ${
                   mode === "checkin"
                     ? "bg-emerald-600 text-white shadow-sm"
                     : "text-[#4a3f35] hover:bg-white/80"
@@ -1198,7 +1255,7 @@ export function GateScanner({
                   unlockAudioContext();
                   setMode("verify_only");
                 }}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm ${
+                className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm ${
                   mode === "verify_only"
                     ? "bg-indigo-600 text-white shadow-sm"
                     : "text-[#4a3f35] hover:bg-white/80"
@@ -1221,7 +1278,7 @@ export function GateScanner({
                   playCheckInSound("success");
                 }
               }}
-              className={`inline-flex min-h-12 items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:min-h-12 sm:w-auto sm:py-2.5 ${
                 soundEnabled
                   ? "border-[#d8c8ad] bg-[#faf7f2] text-[#1f1a15] hover:bg-[#f2eadc]"
                   : "border-stone-200 bg-stone-100 text-stone-500 hover:bg-stone-200/70"
@@ -1274,7 +1331,7 @@ export function GateScanner({
                   tabIndex={isSelected ? 0 : -1}
                   onClick={() => handleTabSwitch(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, index)}
-                  className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:flex-row sm:gap-2 sm:text-sm ${
+                  className={`flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:flex-row sm:gap-2 sm:text-sm ${
                     isSelected
                       ? "bg-white text-[#1f1a15] shadow-sm ring-1 ring-[#e2d4bc]"
                       : "text-[#6b5e50] hover:bg-white/60 hover:text-[#1f1a15]"
@@ -1307,7 +1364,7 @@ export function GateScanner({
                     <button
                       type="button"
                       onClick={() => void stopCameraSafely()}
-                      className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+                      className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
                     >
                       <CameraOff className="h-4 w-4" aria-hidden="true" />
                       <span>إيقاف الكاميرا</span>
@@ -1317,7 +1374,7 @@ export function GateScanner({
                       <button
                         type="button"
                         onClick={handleResetForNextGuest}
-                        className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                        className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                       >
                         <Play className="h-4 w-4" aria-hidden="true" />
                         <span>مسح الضيف التالي</span>
@@ -1329,7 +1386,7 @@ export function GateScanner({
                     type="button"
                     disabled={cameraStatus === "starting"}
                     onClick={() => void startCamera()}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#1f1a15] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#342c24] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                    className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[#1f1a15] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#342c24] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                   >
                     {cameraStatus === "starting" ? (
                       <Loader2
@@ -1352,7 +1409,7 @@ export function GateScanner({
                   aria-pressed={pauseAfterScan}
                   onClick={() => setPauseAfterScan((prev) => !prev)}
                   title="إيقاف الكاميرا مؤقتاً بعد كل مسح لمنع القراءة المتكررة حتى تضغط مسح الضيف التالي"
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                  className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
                     pauseAfterScan
                       ? "border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
                       : "border-[#d8c8ad] bg-[#faf7f2] text-[#4a3f35] hover:bg-[#f2eadc]"
@@ -1372,10 +1429,10 @@ export function GateScanner({
               </div>
 
               {cameras.length > 1 && (
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <label
                     htmlFor={cameraSelectId}
-                    className="text-xs font-bold text-[#6b5e50]"
+                    className="shrink-0 text-xs font-bold text-[#6b5e50]"
                   >
                     الكاميرا:
                   </label>
@@ -1383,7 +1440,7 @@ export function GateScanner({
                     id={cameraSelectId}
                     value={selectedCameraId}
                     onChange={handleCameraChange}
-                    className="min-h-11 rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-3 py-2 text-xs font-semibold text-[#1f1a15] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                    className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-3 py-2 text-xs font-semibold text-[#1f1a15] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                   >
                     <option value="">الكاميرا الخلفية (تلقائي)</option>
                     {cameras.map((cam) => (
@@ -1415,7 +1472,7 @@ export function GateScanner({
                       <button
                         type="button"
                         onClick={() => handleTabSwitch("upload")}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#1f1a15] shadow-xs ring-1 ring-rose-200 transition hover:bg-rose-100/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#1f1a15] shadow-xs ring-1 ring-rose-200 transition hover:bg-rose-100/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                       >
                         <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>رفع صورة QR</span>
@@ -1423,7 +1480,7 @@ export function GateScanner({
                       <button
                         type="button"
                         onClick={() => handleTabSwitch("manual")}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#1f1a15] shadow-xs ring-1 ring-rose-200 transition hover:bg-rose-100/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#1f1a15] shadow-xs ring-1 ring-rose-200 transition hover:bg-rose-100/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                       >
                         <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>إدخال الكود يدوياً</span>
@@ -1486,7 +1543,7 @@ export function GateScanner({
                       <button
                         type="button"
                         onClick={handleResetForNextGuest}
-                        className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-500 px-6 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                        className="mt-4 inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-emerald-500 px-6 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
                       >
                         <Play className="h-4 w-4" aria-hidden="true" />
                         <span>
@@ -1495,6 +1552,13 @@ export function GateScanner({
                             : "استئناف المسح الآن"}
                         </span>
                       </button>
+                      <p className="mt-2.5 hidden items-center gap-1.5 text-[11px] font-semibold text-stone-300 sm:inline-flex">
+                        <span>اضغط</span>
+                        <kbd className="rounded border border-white/25 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white">
+                          Space
+                        </kbd>
+                        <span>لمسح التالي</span>
+                      </p>
                     </>
                   )}
                 </div>
@@ -1601,7 +1665,7 @@ export function GateScanner({
                   <button
                     type="button"
                     onClick={() => handleTabSwitch("manual")}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-bold text-rose-900 ring-1 ring-rose-200 hover:bg-rose-100/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-bold text-rose-900 ring-1 ring-rose-200 hover:bg-rose-100/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
                   >
                     <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>الانتقال إلى الإدخال اليدوي</span>
@@ -1688,7 +1752,7 @@ export function GateScanner({
                         setManualError(null);
                         manualInputRef.current?.focus();
                       }}
-                      className="absolute top-1/2 left-2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                      className="absolute top-1/2 left-2 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -1714,7 +1778,7 @@ export function GateScanner({
                 <button
                   type="submit"
                   disabled={isCheckingIn}
-                  className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white shadow-sm transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                  className={`inline-flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 ${
                     mode === "checkin"
                       ? "bg-emerald-600 hover:bg-emerald-700 focus-visible:outline-emerald-600"
                       : "bg-indigo-600 hover:bg-indigo-700 focus-visible:outline-indigo-600"
@@ -1743,7 +1807,7 @@ export function GateScanner({
                       setManualError(null);
                       manualInputRef.current?.focus();
                     }}
-                    className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-4 py-3 text-sm font-bold text-[#4a3f35] transition hover:bg-[#f2eadc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                    className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-4 py-3 text-sm font-bold text-[#4a3f35] transition hover:bg-[#f2eadc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     <span>تفريغ</span>
@@ -1782,7 +1846,7 @@ export function GateScanner({
                   <button
                     type="button"
                     onClick={handleResetForNextGuest}
-                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1f1a15] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+                    className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1f1a15] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     <span>مسح الضيف التالي</span>
@@ -1796,6 +1860,11 @@ export function GateScanner({
                 activeEvent={activeEvent}
                 crossEventMismatch={crossEventMismatch}
                 isConfirmingEntry={isConfirmingEntry}
+                showSpaceHint={
+                  activeTab === "camera" &&
+                  cameraStatus === "paused" &&
+                  !isCheckingIn
+                }
                 onConfirmEntry={handleConfirmVerifiedGuest}
                 onReset={handleResetForNextGuest}
               />
@@ -1859,7 +1928,7 @@ export function GateScanner({
             type="button"
             disabled={isLoadingScans}
             onClick={() => void fetchRecentScans(activeEvent?.id)}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#e7dfd3] bg-[#faf7f2] px-3.5 py-2 text-xs font-bold text-[#4a3f35] transition hover:bg-[#f2eadc] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[#e7dfd3] bg-[#faf7f2] px-3.5 py-2 text-xs font-bold text-[#4a3f35] transition hover:bg-[#f2eadc] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${isLoadingScans ? "animate-spin" : ""}`}
@@ -1927,8 +1996,8 @@ export function GateScanner({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 text-xs text-[#6b5e50] sm:justify-end">
-                    <span className="truncate">{item.note}</span>
+                  <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-[#6b5e50] sm:justify-end">
+                    <span className="min-w-0 truncate">{item.note}</span>
                     <time
                       dateTime={item.timestamp}
                       suppressHydrationWarning
@@ -1952,6 +2021,7 @@ interface VerificationResultCardProps {
   activeEvent?: EventWithStats | null;
   crossEventMismatch: boolean;
   isConfirmingEntry: boolean;
+  showSpaceHint?: boolean;
   onConfirmEntry: () => void;
   onReset: () => void;
 }
@@ -1961,6 +2031,7 @@ function VerificationResultCard({
   activeEvent,
   crossEventMismatch,
   isConfirmingEntry,
+  showSpaceHint = false,
   onConfirmEntry,
   onReset,
 }: VerificationResultCardProps) {
@@ -2230,7 +2301,7 @@ function VerificationResultCard({
             type="button"
             disabled={isConfirmingEntry}
             onClick={onConfirmEntry}
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-base font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+            className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-base font-extrabold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
           >
             {isConfirmingEntry ? (
               <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -2245,16 +2316,21 @@ function VerificationResultCard({
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#1f1a15] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+            className="inline-flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1f1a15] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#342c24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>مسح الضيف التالي</span>
+            {showSpaceHint && (
+              <kbd className="hidden rounded border border-white/25 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-stone-200 sm:inline">
+                Space
+              </kbd>
+            )}
           </button>
 
           {passHref && (
             <Link
               href={passHref}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-[#d8c8ad] bg-white px-4 py-3 text-xs font-bold text-[#1f1a15] transition hover:bg-[#faf7f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
+              className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#d8c8ad] bg-white px-4 py-3 text-xs font-bold text-[#1f1a15] transition hover:bg-[#faf7f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e]"
             >
               <span>بطاقة الضيف</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2316,13 +2392,13 @@ export function GateScanPageClient({
 
           <nav
             aria-label="التنقل الرئيسي للبوابة"
-            className="flex flex-wrap items-center gap-2.5"
+            className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end"
           >
             {events.length > 0 && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
                 <label
                   htmlFor={selectId}
-                  className="text-xs font-bold text-[#6b5e50]"
+                  className="shrink-0 text-xs font-bold text-[#6b5e50]"
                 >
                   المناسبة:
                 </label>
@@ -2330,7 +2406,7 @@ export function GateScanPageClient({
                   id={selectId}
                   value={selectedEventId}
                   onChange={(e) => setSelectedEventId(e.target.value)}
-                  className="min-h-11 max-w-[230px] rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-3 py-2 text-xs font-bold text-[#1f1a15] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:max-w-[280px] sm:text-sm"
+                  className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl border border-[#d8c8ad] bg-[#faf7f2] px-3 py-2 text-xs font-bold text-[#1f1a15] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:max-w-[280px] sm:flex-initial sm:text-sm"
                 >
                   {events.map((ev) => (
                     <option key={ev.id} value={ev.id}>
@@ -2345,9 +2421,9 @@ export function GateScanPageClient({
 
             <Link
               href="/"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d8c8ad] bg-white px-4 py-2 text-xs font-bold text-[#1f1a15] transition hover:bg-[#faf7f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:text-sm"
+              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d8c8ad] bg-white px-3.5 py-2 text-xs font-bold text-[#1f1a15] transition hover:border-[#b8892e] hover:bg-[#faf7f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] sm:px-4 sm:text-sm"
             >
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 text-[#9a6f20]" aria-hidden="true" />
               <span>لوحة التحكم</span>
             </Link>
           </nav>
