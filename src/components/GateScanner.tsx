@@ -15,6 +15,8 @@ import {
   Keyboard,
   Loader2,
   MapPin,
+  Pause,
+  Play,
   QrCode,
   RefreshCw,
   RotateCcw,
@@ -41,7 +43,11 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { buildCompactQrPayload, formatSeatDisplay } from "@/lib/qr-payload";
+import {
+  buildCompactQrPayload,
+  formatSeatDisplay,
+  parseQrPayload,
+} from "@/lib/qr-payload";
 import { playCheckInSound, unlockAudioContext } from "@/lib/sound-feedback";
 import type {
   ApiResponse,
@@ -59,7 +65,7 @@ export interface GateScannerProps {
 }
 
 type ScanTab = "camera" | "upload" | "manual";
-type CameraStatus = "idle" | "starting" | "running" | "error";
+type CameraStatus = "idle" | "starting" | "running" | "paused" | "error";
 
 interface CameraOption {
   id: string;
@@ -84,6 +90,8 @@ interface Html5QrcodeInstance {
     qrCodeSuccessCallback: (decodedText: string) => void,
     qrCodeErrorCallback?: (errorMessage: string) => void,
   ) => Promise<null>;
+  pause: (shouldPauseVideo?: boolean) => void;
+  resume: () => void;
   stop: () => Promise<void>;
   clear: () => void;
   scanFile: (imageFile: File, showImage?: boolean) => Promise<string>;
@@ -96,7 +104,13 @@ const SCAN_TABS: readonly { id: ScanTab; label: string }[] = [
   { id: "manual", label: "إدخال الكود يدوياً" },
 ] as const;
 
-const COOLDOWN_MS = 3000;
+const SAME_CODE_COOLDOWN_MS = 6000;
+const AUTO_RESUME_DELAY_MS = 2500;
+
+function getScanDedupKey(rawPayload: string): string {
+  const parsed = parseQrPayload(rawPayload);
+  return parsed.code ?? rawPayload.trim();
+}
 
 function formatEventTitle(
   event?: Pick<
@@ -436,6 +450,7 @@ export function GateScanner({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameras, setCameras] = useState<CameraOption[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string>("");
+  const [pauseAfterScan, setPauseAfterScan] = useState<boolean>(true);
 
   // Image upload state
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
@@ -459,18 +474,21 @@ export function GateScanner({
   const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
   const [isLoadingScans, setIsLoadingScans] = useState<boolean>(false);
 
-  // Refs for anti-spam cooldown, camera lifecycle, and fresh callbacks
+  // Refs for anti-spam cooldown, single-shot camera lock, camera lifecycle, and fresh callbacks
   const scannerRef = useRef<Html5QrcodeInstance | null>(null);
   const cameraSessionRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
   const isProcessingRef = useRef<boolean>(false);
-  const lastScannedRef = useRef<{ payload: string; time: number }>({
-    payload: "",
+  const isCameraScanLockedRef = useRef<boolean>(false);
+  const autoResumeTimerRef = useRef<number | null>(null);
+  const lastScannedRef = useRef<{ key: string; time: number }>({
+    key: "",
     time: 0,
   });
 
   const modeRef = useRef<CheckInMode>(mode);
   const soundEnabledRef = useRef<boolean>(soundEnabled);
+  const pauseAfterScanRef = useRef<boolean>(pauseAfterScan);
   const activeEventRef = useRef<EventWithStats | null | undefined>(activeEvent);
   const onGuestCheckedInRef = useRef<(() => void) | undefined>(
     onGuestCheckedIn,
@@ -491,6 +509,10 @@ export function GateScanner({
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    pauseAfterScanRef.current = pauseAfterScan;
+  }, [pauseAfterScan]);
 
   useEffect(() => {
     activeEventRef.current = activeEvent;
@@ -550,8 +572,17 @@ export function GateScanner({
     };
   }, [activeEvent?.id]);
 
+  const clearAutoResumeTimer = useCallback(() => {
+    if (autoResumeTimerRef.current !== null) {
+      window.clearTimeout(autoResumeTimerRef.current);
+      autoResumeTimerRef.current = null;
+    }
+  }, []);
+
   const stopCameraSafely = useCallback(async () => {
+    clearAutoResumeTimer();
     cameraSessionRef.current += 1;
+    isCameraScanLockedRef.current = false;
     const instance = scannerRef.current;
     scannerRef.current = null;
 
@@ -571,7 +602,7 @@ export function GateScanner({
     if (isMountedRef.current) {
       setCameraStatus("idle");
     }
-  }, []);
+  }, [clearAutoResumeTimer]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -671,7 +702,10 @@ export function GateScanner({
         }
       } finally {
         isProcessingRef.current = false;
-        lastScannedRef.current = { payload: cleaned, time: Date.now() };
+        lastScannedRef.current = {
+          key: getScanDedupKey(cleaned),
+          time: Date.now(),
+        };
         if (isMountedRef.current) {
           setIsCheckingIn(false);
           setIsConfirmingEntry(false);
@@ -700,10 +734,13 @@ export function GateScanner({
 
       await stopCameraSafely();
       const sessionId = ++cameraSessionRef.current;
+      isCameraScanLockedRef.current = false;
       setCameraStatus("starting");
 
       try {
-        const { Html5Qrcode } = await import("html5-qrcode");
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+          "html5-qrcode"
+        );
 
         if (!isMountedRef.current || cameraSessionRef.current !== sessionId) {
           return;
@@ -736,6 +773,7 @@ export function GateScanner({
 
         const scanner = new Html5Qrcode(readerElementId, {
           verbose: false,
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
         }) as unknown as Html5QrcodeInstance;
         scannerRef.current = scanner;
 
@@ -743,7 +781,7 @@ export function GateScanner({
           explicitCameraId !== undefined ? explicitCameraId : selectedCameraId;
 
         const scanConfig = {
-          fps: 10,
+          fps: 6,
           qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
             const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
             const size = Math.max(170, Math.min(280, Math.floor(minEdge * 0.7)));
@@ -752,22 +790,76 @@ export function GateScanner({
         };
 
         const onDecoded = (decodedText: string) => {
+          // 1. Synchronous single-shot guard: blocks any queued frames in the same second
+          if (
+            !isMountedRef.current ||
+            cameraSessionRef.current !== sessionId ||
+            scannerRef.current !== scanner ||
+            isCameraScanLockedRef.current ||
+            isProcessingRef.current
+          ) {
+            return;
+          }
+
           const payload = decodedText.trim();
           if (!payload) {
             return;
           }
+
+          const dedupKey = getScanDedupKey(payload);
           const now = Date.now();
-          if (isProcessingRef.current) {
-            return;
-          }
           if (
-            lastScannedRef.current.payload === payload &&
-            now - lastScannedRef.current.time < COOLDOWN_MS
+            !pauseAfterScanRef.current &&
+            lastScannedRef.current.key === dedupKey &&
+            now - lastScannedRef.current.time < SAME_CODE_COOLDOWN_MS
           ) {
             return;
           }
-          lastScannedRef.current = { payload, time: now };
-          void processCheckInPayload(payload, modeRef.current);
+
+          // 2. Lock & pause camera IMMEDIATELY before running any async work
+          isCameraScanLockedRef.current = true;
+          lastScannedRef.current = { key: dedupKey, time: now };
+
+          try {
+            scanner.pause(true);
+          } catch {
+            // Scanner may already be pausing/stopping
+          }
+          setCameraStatus("paused");
+
+          // 3. Process exactly ONCE, then stay paused (default) or auto-resume after freeze delay
+          void processCheckInPayload(payload, modeRef.current).finally(() => {
+            if (
+              !isMountedRef.current ||
+              cameraSessionRef.current !== sessionId ||
+              scannerRef.current !== scanner
+            ) {
+              return;
+            }
+
+            lastScannedRef.current = { key: dedupKey, time: Date.now() };
+
+            if (!pauseAfterScanRef.current) {
+              clearAutoResumeTimer();
+              autoResumeTimerRef.current = window.setTimeout(() => {
+                autoResumeTimerRef.current = null;
+                if (
+                  !isMountedRef.current ||
+                  cameraSessionRef.current !== sessionId ||
+                  scannerRef.current !== scanner
+                ) {
+                  return;
+                }
+                try {
+                  scanner.resume();
+                  isCameraScanLockedRef.current = false;
+                  setCameraStatus("running");
+                } catch {
+                  isCameraScanLockedRef.current = false;
+                }
+              }, AUTO_RESUME_DELAY_MS);
+            }
+          });
         };
 
         const onFrameError = () => {
@@ -834,12 +926,32 @@ export function GateScanner({
       }
     },
     [
+      clearAutoResumeTimer,
       processCheckInPayload,
       readerElementId,
       selectedCameraId,
       stopCameraSafely,
     ],
   );
+
+  const resumeCameraScanning = useCallback(() => {
+    clearAutoResumeTimer();
+    unlockAudioContext();
+    const instance = scannerRef.current;
+    if (!instance) {
+      isCameraScanLockedRef.current = false;
+      void startCamera();
+      return;
+    }
+    try {
+      instance.resume();
+      isCameraScanLockedRef.current = false;
+      setCameraStatus("running");
+    } catch {
+      isCameraScanLockedRef.current = false;
+      void startCamera();
+    }
+  }, [clearAutoResumeTimer, startCamera]);
 
   const handleTabSwitch = useCallback(
     (nextTab: ScanTab) => {
@@ -883,7 +995,7 @@ export function GateScanner({
   const handleCameraChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const nextId = event.target.value;
     setSelectedCameraId(nextId);
-    if (cameraStatus === "running") {
+    if (cameraStatus === "running" || cameraStatus === "paused") {
       void startCamera(nextId);
     }
   };
@@ -1011,8 +1123,10 @@ export function GateScanner({
     setNetworkError(null);
     setUploadError(null);
     setLastScannedPayload("");
-    lastScannedRef.current = { payload: "", time: 0 };
-    if (activeTab === "manual") {
+    lastScannedRef.current = { key: "", time: 0 };
+    if (activeTab === "camera" && cameraStatus === "paused") {
+      resumeCameraScanning();
+    } else if (activeTab === "manual") {
       setManualInput("");
       setManualError(null);
       manualInputRef.current?.focus();
@@ -1187,16 +1301,29 @@ export function GateScanner({
             className="mt-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                {cameraStatus === "running" ? (
-                  <button
-                    type="button"
-                    onClick={() => void stopCameraSafely()}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
-                  >
-                    <CameraOff className="h-4 w-4" aria-hidden="true" />
-                    <span>إيقاف الكاميرا</span>
-                  </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {cameraStatus === "running" || cameraStatus === "paused" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void stopCameraSafely()}
+                      className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+                    >
+                      <CameraOff className="h-4 w-4" aria-hidden="true" />
+                      <span>إيقاف الكاميرا</span>
+                    </button>
+
+                    {cameraStatus === "paused" && (
+                      <button
+                        type="button"
+                        onClick={handleResetForNextGuest}
+                        className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                      >
+                        <Play className="h-4 w-4" aria-hidden="true" />
+                        <span>مسح الضيف التالي</span>
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -1219,6 +1346,29 @@ export function GateScanner({
                     </span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  aria-pressed={pauseAfterScan}
+                  onClick={() => setPauseAfterScan((prev) => !prev)}
+                  title="إيقاف الكاميرا مؤقتاً بعد كل مسح لمنع القراءة المتكررة حتى تضغط مسح الضيف التالي"
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8892e] ${
+                    pauseAfterScan
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                      : "border-[#d8c8ad] bg-[#faf7f2] text-[#4a3f35] hover:bg-[#f2eadc]"
+                  }`}
+                >
+                  {pauseAfterScan ? (
+                    <Pause className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5 text-[#9a6f20]" aria-hidden="true" />
+                  )}
+                  <span>
+                    {pauseAfterScan
+                      ? "توقف بعد كل مسح ✓"
+                      : "مسح مستمر تلقائي"}
+                  </span>
+                </button>
               </div>
 
               {cameras.length > 1 && (
@@ -1288,8 +1438,8 @@ export function GateScanner({
             <div className="relative min-h-[290px] overflow-hidden rounded-2xl border-2 border-dashed border-[#dfd2be] bg-[#161310]">
               <div id={readerElementId} className="w-full" />
 
-              {cameraStatus !== "running" && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#faf7f2] p-6 text-center">
+              {cameraStatus !== "running" && cameraStatus !== "paused" && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#faf7f2] p-6 text-center">
                   <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#b8892e]/12 text-[#9a6f20]">
                     <QrCode className="h-8 w-8" aria-hidden="true" />
                   </div>
@@ -1300,14 +1450,58 @@ export function GateScanner({
                   </p>
                   <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#6b5e50]">
                     وجّه الكاميرا نحو رمز QR على هاتف الضيف أو بطاقة الدعوة
-                    المطبوعة. يتم التحقق الفوري مع حماية تلقائية ضد التكرار
-                    السريع لمدة 3 ثوانٍ.
+                    المطبوعة. تتوقف الكاميرا تلقائياً فور قراءة الكود لمنع المسح
+                    المتكرر في نفس الثانية.
                   </p>
                 </div>
               )}
 
+              {cameraStatus === "paused" && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#161310]/80 p-6 text-center text-white backdrop-blur-xs">
+                  {isCheckingIn ? (
+                    <>
+                      <Loader2
+                        className="mb-3 h-10 w-10 animate-spin text-emerald-400"
+                        aria-hidden="true"
+                      />
+                      <p className="text-base font-extrabold">
+                        جاري التحقق من الدعوة...
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40">
+                        <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
+                      </div>
+                      <p className="text-base font-extrabold">
+                        {pauseAfterScan
+                          ? "تم التقاط الكود — الكاميرا متوقفة مؤقتاً"
+                          : "تم المسح — جاري الاستعداد للضيف التالي..."}
+                      </p>
+                      <p className="mt-1 max-w-xs text-xs text-stone-300">
+                        {pauseAfterScan
+                          ? "راجع بيانات الضيف ثم اضغط الزر أدناه لمسح الضيف التالي."
+                          : "سيتم استئناف الكاميرا تلقائياً بعد لحظات بدون تكرار."}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleResetForNextGuest}
+                        className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-500 px-6 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                      >
+                        <Play className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {pauseAfterScan
+                            ? "مسح الضيف التالي"
+                            : "استئناف المسح الآن"}
+                        </span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
               {cameraStatus === "running" && (
-                <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl bg-black/65 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs">
+                <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-center justify-between rounded-xl bg-black/65 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xs">
                   <span className="inline-flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" />
                     <span>الكاميرا نشطة — وجّه رمز QR داخل الإطار</span>
