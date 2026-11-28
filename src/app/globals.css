@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-cairo), "Cairo", system-ui, sans-serif;
+  --font-cairo: var(--font-cairo), "Cairo", sans-serif;
+  --font-amiri: var(--font-amiri), "Amiri", serif;
+  --font-tajawal: var(--font-tajawal), "Tajawal", sans-serif;
+  --font-aref-ruqaa: var(--font-aref-ruqaa), "Aref Ruqaa", serif;
+  --font-playfair: var(--font-playfair), "Playfair Display", serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-cairo), "Cairo", system-ui, sans-serif;
+  background-color: #faf7f2;
+  color: #1f1a15;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+}
